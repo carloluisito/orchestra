@@ -13,4 +13,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: Shell syntax check
+        run: |
+          for f in skills/orchestra/scripts/*.sh; do
+            echo "bash -n $f"
+            bash -n "$f"
+          done
       - run: npm test
