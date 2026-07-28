@@ -38,6 +38,29 @@ function seedTaskFile(dir, filename, contents) {
   fs.writeFileSync(path.join(tasksDir, filename), contents);
 }
 
+// Build a minimal task .md whose front-matter the hook reads for id/title/budget.
+function taskMd(id, budget) {
+  return [
+    '---',
+    `id: "${id}"`,
+    `title: "Task ${id}"`,
+    `token_budget: ${budget}`,
+    '---',
+    '',
+    '## Objective',
+    'x'
+  ].join('\n') + '\n';
+}
+
+// Record a single completed Agent dispatch for `taskId` with `totalTokens`.
+function recordTask(dir, taskId, totalTokens) {
+  return runHook({
+    tool_name: 'Agent',
+    tool_input: { description: `Orchestra task ${taskId}: x` },
+    tool_response: { totalTokens }
+  }, dir);
+}
+
 // Run the hook with `payload` piped to stdin from working directory `cwd`.
 function runHook(payload, cwd) {
   const res = spawnSync(process.execPath, [SCRIPT], {
@@ -193,4 +216,87 @@ test('no token data: exits 0 and leaves token-usage.json unchanged', () => {
   assert.strictEqual(res.status, 0);
   const after = fs.readFileSync(path.join(dir, '.orchestra', 'token-usage.json'), 'utf-8');
   assert.strictEqual(after, before);
+});
+
+// Case 9: retries counter (hook line 140). First record of a task id sets retries=0;
+// re-recording the same id (a retry of the same task) bumps it to 1.
+test('retries counter: 0 on first record, 1 after re-recording the same task id', () => {
+  const dir = makeTempDir();
+  seedOrchestra(dir);
+  const first = recordTask(dir, '001', 40000);
+  assert.strictEqual(first.status, 0);
+  assert.strictEqual(readTokenFile(dir).tasks['001'].retries, 0);
+  const second = recordTask(dir, '001', 45000);
+  assert.strictEqual(second.status, 0);
+  assert.strictEqual(readTokenFile(dir).tasks['001'].retries, 1);
+});
+
+// Case 10: rolling calibration ratio is sum(actual)/sum(budget) over the window.
+// task 001: 20000/10000 -> 2.0 (sample 1); + task 002: 30000 -> 50000/20000 = 2.5 (sample 2).
+test('calibration ratio: rolling sum(actual)/sum(budget) over two tasks is 2.5', () => {
+  const dir = makeTempDir();
+  seedOrchestra(dir);
+  seedTaskFile(dir, '001.md', taskMd('001', 10000));
+  seedTaskFile(dir, '002.md', taskMd('002', 10000));
+  recordTask(dir, '001', 20000);
+  const after1 = readTokenFile(dir);
+  assert.strictEqual(after1.calibration.ratio, 2.0);
+  assert.strictEqual(after1.calibration.sample_size, 1);
+  recordTask(dir, '002', 30000);
+  const after2 = readTokenFile(dir);
+  assert.strictEqual(after2.calibration.ratio, 2.5);
+  assert.strictEqual(after2.calibration.sample_size, 2);
+});
+
+// Case 11: recent_tasks window trims to the last 5 (hook line 177). Record 6 distinct
+// tasks; the oldest (001) is dropped, leaving 002..006 in order.
+test('calibration window: recent_tasks trims to last 5, oldest dropped', () => {
+  const dir = makeTempDir();
+  seedOrchestra(dir);
+  for (const n of ['001','002','003','004','005','006']) {
+    const res = recordTask(dir, n, 80000);
+    assert.strictEqual(res.status, 0);
+  }
+  const data = readTokenFile(dir);
+  assert.strictEqual(data.calibration.recent_tasks.length, 5);
+  assert.deepStrictEqual(
+    data.calibration.recent_tasks.map((t) => t.id),
+    ['002','003','004','005','006']
+  );
+});
+
+// Case 12: over-budget additionalContext (hook lines 197-198). 120000/80000 = 1.5x (> 1.0),
+// so the emitted context block carries the "Calibration ratio:" line.
+test('over-budget message: additionalContext carries the Calibration ratio line', () => {
+  const dir = makeTempDir();
+  seedOrchestra(dir);
+  const res = recordTask(dir, '001', 120000);
+  assert.strictEqual(res.status, 0);
+  assert.strictEqual(readTokenFile(dir).calibration.ratio, 1.5);
+  const ctx = JSON.parse(res.stdout.trim()).hookSpecificOutput.additionalContext;
+  assert.match(ctx, /Calibration ratio: .*x/);
+});
+
+// Case 13: high-overage warning (hook lines 200-202) fires only under the DOUBLE guard
+// ratio>=2.0 AND sample_size>=3. One 2.0x task (sample 1) => no warning; three 2.0x
+// tasks (sample 3) => warning present.
+test('high-overage warning: present when ratio>=2.0 && sample_size>=3, absent when sample<3', () => {
+  const soloDir = makeTempDir();
+  seedOrchestra(soloDir);
+  const solo = recordTask(soloDir, '001', 160000);
+  const soloData = readTokenFile(soloDir);
+  assert.strictEqual(soloData.calibration.ratio, 2.0);
+  assert.strictEqual(soloData.calibration.sample_size, 1);
+  const soloCtx = JSON.parse(solo.stdout.trim()).hookSpecificOutput.additionalContext;
+  assert.doesNotMatch(soloCtx, /averaging .*over budget/);
+
+  const dir = makeTempDir();
+  seedOrchestra(dir);
+  let last;
+  for (const n of ['001','002','003']) { last = recordTask(dir, n, 160000); }
+  const data = readTokenFile(dir);
+  assert.strictEqual(data.calibration.ratio, 2.0);
+  assert.strictEqual(data.calibration.sample_size, 3);
+  const ctx = JSON.parse(last.stdout.trim()).hookSpecificOutput.additionalContext;
+  assert.match(ctx, /averaging .*over budget/);
 });
