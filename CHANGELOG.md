@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Automated test suite and CI (dev tooling only; no user-facing behavior change).** A zero-dependency harness using Node's built-in runner (`node --test`), invoked via `npm test`. `tests/unit/track-tokens.test.js` exercises the shipped `bin/orchestra-track-tokens` hook as a subprocess (the script itself is unchanged, so installs are unaffected); `tests/unit/manifests.test.js` asserts every shipped manifest JSON (`plugin.json`, `marketplace.json`, `hooks/hooks.json`) and each evidence fixture's `expected-verdict.json` parses and carries its required keys. A `.github/workflows/ci.yml` workflow runs the suite on every `pull_request` and on pushes to `main`. No runtime dependencies added.
+
 ## [1.1.1] - 2026-04-25
 
 ### Fixed
