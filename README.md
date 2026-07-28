@@ -85,6 +85,16 @@ A lightweight dashboard is included for visualizing active runs and token usage:
 
 Pass `--repos repo-a,repo-b` to coordinate changes across sibling repositories. Paths are resolved relative to the parent of your current repo.
 
+## Development
+
+Run the test suite (Node's built-in runner, no dependencies to install):
+
+```
+npm test
+```
+
+This runs `node --test tests/unit/*.test.js` — subprocess tests for the token-tracking hook and parse/shape checks for the shipped manifests. CI runs the same command on every pull request.
+
 ## License
 
 MIT
