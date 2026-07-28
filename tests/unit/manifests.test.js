@@ -31,6 +31,22 @@ test('.claude-plugin/marketplace.json parses and has a plugins array', () => {
   assert.ok(manifest.plugins.length > 0, 'plugins array must not be empty');
 });
 
+test('marketplace.json orchestra entry version matches plugin.json version', () => {
+  // Guards the exact drift issue #4 fixed by hand: marketplace was 1.0.0 while
+  // plugin.json was 1.1.1. This is the version users see for the plugin they
+  // install, so the two must stay in lockstep. Resolve by name (not array index)
+  // so the check stays correct if more plugins are ever added.
+  const plugin = readJson('.claude-plugin/plugin.json');
+  const marketplace = readJson('.claude-plugin/marketplace.json');
+  const entry = marketplace.plugins.find((p) => p.name === 'orchestra');
+  assert.ok(entry, "marketplace.json must contain a plugin entry named 'orchestra'");
+  assert.strictEqual(
+    entry.version,
+    plugin.version,
+    `marketplace.json orchestra version "${entry.version}" must match plugin.json version "${plugin.version}"`
+  );
+});
+
 test('hooks/hooks.json parses and defines a PostToolUse command', () => {
   const manifest = readJson('hooks/hooks.json');
   assert.ok(manifest.hooks, 'hooks key must exist');
