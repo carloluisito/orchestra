@@ -407,3 +407,8 @@ function startServer() {
 if (require.main === module) {
   startServer();
 }
+
+// Exported for unit testing only. The server never auto-starts on require() —
+// startServer() runs solely under the require.main guard above — so importing
+// this module has no side effects and the installed runtime path is unchanged.
+module.exports = { parseFrontmatter };
