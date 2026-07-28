@@ -5,6 +5,7 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "test": "node --test tests/unit/*.test.js"
+    "test": "node --test tests/unit/*.test.js",
+    "eval:verifier": "node tests/eval/run-verifier-eval.js"
   }
 }
