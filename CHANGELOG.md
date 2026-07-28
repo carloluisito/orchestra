@@ -5,6 +5,9 @@
 ### Added
 - **Automated test suite and CI (dev tooling only; no user-facing behavior change).** A zero-dependency harness using Node's built-in runner (`node --test`), invoked via `npm test`. `tests/unit/track-tokens.test.js` exercises the shipped `bin/orchestra-track-tokens` hook as a subprocess (the script itself is unchanged, so installs are unaffected); `tests/unit/manifests.test.js` asserts every shipped manifest JSON (`plugin.json`, `marketplace.json`, `hooks/hooks.json`) and each evidence fixture's `expected-verdict.json` parses and carries its required keys. A `.github/workflows/ci.yml` workflow runs the suite on every `pull_request` and on pushes to `main`. No runtime dependencies added.
 
+### Fixed
+- **Marketplace now advertises the correct version.** `.claude-plugin/marketplace.json` `plugins[0].version` was stale at `1.0.0` while `plugin.json` and this changelog were already `1.1.1`; bumped it to `1.1.1` so all three agree. Users resolving the plugin through `/plugin marketplace add carloluisito/orchestra` now see the shipped version. Metadata-only; no runtime or behavior change. (marketplace.json)
+
 ## [1.1.1] - 2026-04-25
 
 ### Fixed
